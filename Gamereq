@@ -1,0 +1,43 @@
+const express = require('express');
+const fs = require('fs').promises;
+const path = require('path');
+const app = express();
+
+app.use(express.json());
+app.use(express.static('public'));
+
+const QUEUE_FILE = path.join(__dirname, 'queue.json');
+const MAX_QUEUE = 5;
+
+async function loadQueue() {
+  try {
+    const data = await fs.readFile(QUEUE_FILE, 'utf8');
+    return JSON.parse(data);
+  } catch {
+    return [];
+  }
+}
+
+async function saveQueue(queue) {
+  await fs.writeFile(QUEUE_FILE, JSON.stringify(queue));
+}
+
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+
+app.post('/add', async (req, res) => {
+  const { user, game } = req.body;
+  if (!user || !game) return res.status(400).send('Missing data');
+  const queue = await loadQueue();
+  queue.push({ user, game, timestamp: Date.now() });
+  if (queue.length > MAX_QUEUE) queue.shift();
+  await saveQueue(queue);
+  res.send(`Added ${user}'s ${game}!`);
+});
+
+app.post('/clear', async (req, res) => {
+  await fs.writeFile(QUEUE_FILE, '[]');
+  res.send('Queue cleared!');
+});
+
+const port = process.env.PORT || 3000;
+app.listen(port, () => console.log(`Server on ${port}`));
